@@ -1,0 +1,20 @@
+{
+  "name": "@themoonlightlabs/chaos-probe",
+  "version": "0.1.0",
+  "description": "Chaos Engineering & Live Uptime Attacking suite: edge-case HTTP fuzzer, load-burst prober, and /health SLA verifier",
+  "type": "module",
+  "license": "MIT",
+  "repository": "https://github.com/TheMoonlightLabs/chaos-probe",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "src/",
+    "dist/",
+    "docs/",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
