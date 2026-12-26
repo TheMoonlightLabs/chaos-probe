@@ -29,6 +29,9 @@ export function validatePublicUrl(rawUrl) {
   return parsed;
 }
 
+const OVERSIZED_JSON_64KB = JSON.stringify({ blob: "A".repeat(64 * 1024) });
+const STACK_LEAK_RE = /at\s+\S+\s+\(\S+:\d+:\d+\)|Traceback \(most recent call last\)/i;
+
 export function buildEdgeCasePayloads() {
   return [
     {
@@ -63,7 +66,7 @@ export function buildEdgeCasePayloads() {
       name: "oversized-json-64kb",
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ blob: "A".repeat(64 * 1024) }),
+      body: OVERSIZED_JSON_64KB,
       expectNo5xx: true,
     },
     {
@@ -108,7 +111,7 @@ export async function runSingleProbe(targetUrl, probe, fetchFn = fetch, timeoutM
   const url = probe.querySuffix ? `${targetUrl}${probe.querySuffix}` : targetUrl;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const t0 = Date.now();
+  const t0 = performance.now();
   try {
     const res = await fetchFn(url, {
       method: probe.method,
@@ -117,9 +120,9 @@ export async function runSingleProbe(targetUrl, probe, fetchFn = fetch, timeoutM
       redirect: "manual",
       signal: controller.signal,
     });
-    const elapsedMs = Date.now() - t0;
+    const elapsedMs = Math.round((performance.now() - t0) * 100) / 100;
     const text = await res.text();
-    const leakedStack = /at\s+\S+\s+\(\S+:\d+:\d+\)|Traceback \(most recent call last\)/i.test(text);
+    const leakedStack = STACK_LEAK_RE.test(text);
     const failed = (probe.expectNo5xx && res.status >= 500) || leakedStack;
     return {
       name: probe.name,
@@ -135,7 +138,7 @@ export async function runSingleProbe(targetUrl, probe, fetchFn = fetch, timeoutM
       name: probe.name,
       method: probe.method,
       status: 0,
-      elapsed_ms: Date.now() - t0,
+      elapsed_ms: Math.round((performance.now() - t0) * 100) / 100,
       leaked_stack: false,
       failed: true,
       error: err?.name === "AbortError" ? `timeout_${timeoutMs}ms` : String(err?.message || err),
@@ -148,10 +151,9 @@ export async function runSingleProbe(targetUrl, probe, fetchFn = fetch, timeoutM
 export async function runEdgeSuite(targetUrl, fetchFn = fetch, timeoutMs = 5000) {
   validatePublicUrl(targetUrl);
   const probes = buildEdgeCasePayloads();
-  const results = [];
-  for (const p of probes) {
-    results.push(await runSingleProbe(targetUrl, p, fetchFn, timeoutMs));
-  }
+  const results = await Promise.all(
+    probes.map((p) => runSingleProbe(targetUrl, p, fetchFn, timeoutMs))
+  );
   const failures = results.filter((r) => r.failed);
   return {
     mode: "edge",
