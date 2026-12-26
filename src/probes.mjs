@@ -1,7 +1,7 @@
 // chaos-probe/src/probes.mjs
 // Pure, zero-dependency HTTP chaos & edge-case probe suite.
 
-const PRIVATE_IP_RE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|::1$|fc00:|fd00:|fe80:)/i;
+const PRIVATE_IP_RE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|0\.|::1?$|::ffff:|fc[0-9a-f]{2}:|fd[0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i;
 
 export function validatePublicUrl(rawUrl) {
   let parsed;
@@ -13,9 +13,13 @@ export function validatePublicUrl(rawUrl) {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Only http:// and https:// URLs are allowed");
   }
-  const host = parsed.hostname.toLowerCase();
+  if (parsed.username || parsed.password) {
+    throw new Error("URLs with embedded credentials are blocked");
+  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
   if (
     host === "localhost" ||
+    host.endsWith(".localhost") ||
     host.endsWith(".local") ||
     host.endsWith(".internal") ||
     PRIVATE_IP_RE.test(host)
@@ -110,6 +114,7 @@ export async function runSingleProbe(targetUrl, probe, fetchFn = fetch, timeoutM
       method: probe.method,
       headers: probe.headers,
       body: probe.body,
+      redirect: "manual",
       signal: controller.signal,
     });
     const elapsedMs = Date.now() - t0;
