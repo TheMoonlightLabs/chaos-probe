@@ -7,6 +7,11 @@ import { handleRequest } from "../src/worker.mjs";
 test("validatePublicUrl blocks private/loopback hosts and allows public https", () => {
   assert.throws(() => validatePublicUrl("http://127.0.0.1:8080"), /blocked/i);
   assert.throws(() => validatePublicUrl("http://localhost:3000"), /blocked/i);
+  assert.throws(() => validatePublicUrl("http://localhost./admin"), /blocked/i);
+  assert.throws(() => validatePublicUrl("http://[::1]:8080"), /blocked/i);
+  assert.throws(() => validatePublicUrl("http://[::ffff:7f00:1]/"), /blocked/i);
+  assert.throws(() => validatePublicUrl("http://100.64.0.1/"), /blocked/i);
+  assert.throws(() => validatePublicUrl("http://user:pass@example.com/"), /blocked/i);
   assert.throws(() => validatePublicUrl("http://169.254.169.254/latest"), /blocked/i);
   assert.throws(() => validatePublicUrl("ftp://example.com"), /http/i);
   const u = validatePublicUrl("https://example.com/health");
